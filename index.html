@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ระบบตรวจสอบคิวย้อมผ้า</title>
+
+  <style>
+    body{
+      margin:0;
+      font-family:sans-serif;
+      background:#f3f4f6;
+      color:#111827;
+    }
+
+    .container{
+      max-width:900px;
+      margin:auto;
+      padding:20px;
+    }
+
+    .card{
+      background:white;
+      border-radius:20px;
+      padding:20px;
+      margin-bottom:20px;
+      box-shadow:0 4px 15px rgba(0,0,0,0.08);
+    }
+
+    h1{
+      margin-top:0;
+      color:#0f766e;
+    }
+
+    input{
+      width:100%;
+      padding:14px;
+      border-radius:12px;
+      border:1px solid #ccc;
+      margin-top:10px;
+      box-sizing:border-box;
+      font-size:16px;
+    }
+
+    button{
+      padding:12px 18px;
+      border:none;
+      border-radius:12px;
+      cursor:pointer;
+      font-weight:bold;
+      margin-top:10px;
+    }
+
+    .primary{
+      background:#0f766e;
+      color:white;
+    }
+
+    .danger{
+      background:#dc2626;
+      color:white;
+    }
+
+    .status-done{
+      color:green;
+      font-weight:bold;
+    }
+
+    .status-pending{
+      color:#d97706;
+      font-weight:bold;
+    }
+
+    table{
+      width:100%;
+      border-collapse:collapse;
+    }
+
+    th,td{
+      padding:14px;
+      border-bottom:1px solid #eee;
+      text-align:left;
+    }
+
+    .topbar{
+      display:flex;
+      gap:10px;
+      margin-bottom:20px;
+    }
+
+    .topbar button{
+      flex:1;
+    }
+
+    .hidden{
+      display:none;
+    }
+
+    .badge{
+      padding:6px 12px;
+      border-radius:999px;
+      background:#e0f2fe;
+      display:inline-block;
+      font-size:14px;
+      margin-top:10px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <div class="card">
+    <h1>ระบบตรวจสอบคิวย้อมผ้า</h1>
+
+    <div class="topbar">
+      <button class="primary" onclick="showCustomer()">หน้าลูกค้า</button>
+      <button class="primary" onclick="loginAdmin()">หน้าร้าน</button>
+    </div>
+
+    <div id="customerView">
+      <input
+        type="text"
+        id="searchInput"
+        placeholder="ค้นหาเลขบิล..."
+        maxlength="5"
+        oninput="renderQueues()"
+      >
+
+      <div class="badge">
+        ลูกค้าดูคิวได้แบบเรียลไทม์
+      </div>
+    </div>
+
+    <div id="adminView" class="hidden">
+
+      <input
+        type="text"
+        id="queueInput"
+        placeholder="ใส่เลขคิว 4-5 หลัก"
+        maxlength="5"
+      >
+
+      <button class="primary" onclick="addQueue()">
+        เพิ่มคิว
+      </button>
+
+      <button class="danger" onclick="clearAll()">
+        ล้างทั้งหมด
+      </button>
+
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <table>
+      <thead>
+        <tr>
+          <th>ลำดับ</th>
+          <th>เลขบิล</th>
+          <th>สถานะ</th>
+          <th id="manageHeader" class="hidden">จัดการ</th>
+        </tr>
+      </thead>
+
+      <tbody id="queueTable"></tbody>
+
+    </table>
+
+  </div>
+
+</div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
+
+<script>
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBbphyxLiDLLIv8cGUjogdHzBGkHl-1HtXI",
+  authDomain: "colordyequeue.firebaseapp.com",
+  databaseURL: "https://colordyequeue-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "colordyequeue",
+  storageBucket: "colordyequeue.firebasestorage.app",
+  messagingSenderId: "997546904198",
+  appId: "1:997546904198:web:895dda5df5f0316e7d1f07"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const db = firebase.database();
+const queueRef = db.ref("queues");
+
+const ADMIN_PASSWORD = "dye1234";
+
+let queues = [];
+let adminMode = false;
+
+queueRef.on("value", snapshot => {
+
+  const data = snapshot.val() || {};
+
+  queues = Object.entries(data).map(([id, item]) => ({
+    id,
+    ...item
+  }));
+
+  queues.sort((a,b)=>a.createdAt - b.createdAt);
+
+  renderQueues();
+
+});
+
+function loginAdmin(){
+
+  const pass = prompt("ใส่รหัสผ่านเจ้าของร้าน");
+
+  if(pass === ADMIN_PASSWORD){
+
+    adminMode = true;
+
+    document.getElementById("adminView")
+      .classList.remove("hidden");
+
+    document.getElementById("manageHeader")
+      .classList.remove("hidden");
+
+    renderQueues();
+
+  }else if(pass !== null){
+
+    alert("รหัสผ่านไม่ถูกต้อง");
+
+  }
+
+}
+
+function showCustomer(){
+
+  adminMode = false;
+
+  document.getElementById("adminView")
+    .classList.add("hidden");
+
+  document.getElementById("manageHeader")
+    .classList.add("hidden");
+
+  renderQueues();
+
+}
+
+function addQueue(){
+
+  const input = document.getElementById("queueInput");
+
+  const bill = input.value.replace(/\D/g,'');
+
+  if(bill.length < 4 || bill.length > 5){
+
+    alert("กรุณาใส่เลข 4-5 หลัก");
+
+    return;
+  }
+
+  const exists = queues.some(q=>q.bill === bill);
+
+  if(exists){
+
+    alert("เลขนี้มีแล้ว");
+
+    return;
+  }
+
+  queueRef.push({
+    bill,
+    done:false,
+    createdAt:Date.now()
+  });
+
+  input.value = "";
+
+}
+
+function toggleStatus(id,current){
+
+  queueRef.child(id).update({
+    done: !current
+  });
+
+}
+
+function deleteQueue(id){
+
+  if(confirm("ลบคิวนี้ใช่ไหม")){
+
+    queueRef.child(id).remove();
+
+  }
+
+}
+
+function clearAll(){
+
+  if(confirm("ล้างข้อมูลทั้งหมดใช่ไหม")){
+
+    queueRef.remove();
+
+  }
+
+}
+
+function renderQueues(){
+
+  const tbody = document.getElementById("queueTable");
+
+  const keyword = document
+    .getElementById("searchInput")
+    .value
+    .trim();
+
+  tbody.innerHTML = "";
+
+  const filtered = queues.filter(q =>
+    q.bill.includes(keyword)
+  );
+
+  filtered.forEach((q,index)=>{
+
+    const tr = document.createElement("tr");
+
+    tr.innerHTML = `
+      <td>#${index+1}</td>
+
+      <td>${q.bill}</td>
+
+      <td class="${q.done ? 'status-done' : 'status-pending'}">
+        ${q.done ? 'เสร็จแล้ว' : 'ไม่เสร็จ'}
+      </td>
+
+      ${
+        adminMode
+        ?
+        `<td>
+          <button onclick="toggleStatus('${q.id}',${q.done})">
+            ${q.done ? 'เปลี่ยนเป็นไม่เสร็จ' : 'เปลี่ยนเป็นเสร็จ'}
+          </button>
+
+          <button class="danger"
+            onclick="deleteQueue('${q.id}')">
+            ลบ
+          </button>
+        </td>`
+        :
+        ''
+      }
+    `;
+
+    tbody.appendChild(tr);
+
+  });
+
+}
+
+</script>
+
+</body>
+</html>
